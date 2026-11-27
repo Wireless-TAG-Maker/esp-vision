@@ -3,22 +3,24 @@
 # SPDX-License-Identifier: Apache-2.0
 """Exercise the WT9932P4C61-TINY board through its EV-MUX REPL.
 
-Requires pyserial and a flashed board. Test files use create-only writes and
+Requires the EV-MUX v4 Device CLI and a flashed board. Test files use create-only writes and
 are removed after the run. Wi-Fi testing scans without connecting to a network
 or printing SSIDs. An absent SD card is reported as skipped.
 """
 
 import argparse
-import base64
-import json
-import time
-
-from test_control_transport import Transport, read_rpc, read_until_frame
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
 
 
 SOURCE = '''\
-import gc, os, sys, time, json
+import gc, os, time, json
 import sensor, image, display, network, machine, neopixel
+from storage import status as storage_status
+
+failures = []
 
 def check(name, fn):
     print('WT_BEGIN ' + name)
@@ -27,6 +29,7 @@ def check(name, fn):
         print('WT_RESULT ' + json.dumps({'test': name, 'status': 'pass', 'detail': detail}))
         return True
     except Exception as exc:
+        failures.append(name)
         print('WT_RESULT ' + json.dumps({'test': name, 'status': 'fail', 'detail': str(exc)}))
         return False
 
@@ -137,77 +140,32 @@ check('identity_psram', identity)
 camera_ready = check('camera', camera)
 check('display', lcd)
 check('flash_rw', lambda: storage(''))
-if 'sdcard' in os.listdir('/'):
+if storage_status('sd')['mounted']:
     check('sdcard_rw', lambda: storage('/sdcard'))
 else:
-    print('WT_RESULT ' + json.dumps({'test': 'sdcard_rw', 'status': 'skip', 'detail': 'SD card not mounted'}))
+    if REQUIRE_SD:
+        failures.append('sdcard_rw')
+    print('WT_RESULT ' + json.dumps({'test': 'sdcard_rw', 'status': 'fail' if REQUIRE_SD else 'skip',
+                                     'detail': 'SD card not mounted'}))
 check('wifi_scan', wifi)
 check('gpio', gpio)
 sensor.shutdown()
 gc.collect()
+if failures:
+    raise RuntimeError('failed board checks: ' + ', '.join(failures))
 print('WT_DONE')
 '''
 
 
 def run(port, require_sd=False):
-    transport = Transport(port, 115200)
-    path = '/wt9932p4c61_smoke.py'
-    created = False
-    results = []
-    try:
-        transport.send_rpc('hello', {})
-        assert read_rpc(transport, 'hello')['evMuxVersion'] == 3
-        transport.serial.write(transport.frame('repl.signal', 'data', None, b'\x03'))
-        time.sleep(0.3)
-        source = SOURCE.encode()
-        for offset in range(0, len(source), 900):
-            transport.send_rpc('script.write', {
-                'path': path, 'encoding': 'utf-8', 'mode': 'create',
-                'offset': offset, 'totalBytes': len(source),
-                'contentBase64': base64.b64encode(source[offset:offset + 900]).decode(),
-            })
-            reply = read_rpc(transport, 'script.write')
-            created = bool(reply.get('complete'))
-        transport.send_rpc('script.run', {'path': path})
-        read_rpc(transport, 'script.run')
-        output = ''
-        deadline = time.monotonic() + 120
-        while 'WT_DONE' not in output:
-            frame = read_until_frame(transport, lambda f: f.metadata.get('channel') == 'repl.stdout',
-                                     timeout=max(0.1, deadline - time.monotonic()))
-            output += frame.payload.decode(errors='replace')
-            while '\n' in output:
-                line, output = output.split('\n', 1)
-                if line.startswith('WT_BEGIN '):
-                    print(line.strip(), flush=True)
-                if results and 'ESP-VISION WT9932P4C61_TINY ready' in line:
-                    raise RuntimeError('board restarted during hardware tests')
-                if line.startswith('WT_RESULT '):
-                    result = json.loads(line[len('WT_RESULT '):])
-                    results.append(result)
-                    print(json.dumps(result), flush=True)
-                if line.strip() == 'WT_DONE':
-                    output = 'WT_DONE'
-                    break
-        expected = {'identity_psram', 'camera', 'display', 'flash_rw', 'sdcard_rw', 'wifi_scan', 'gpio'}
-        assert {r['test'] for r in results} == expected, 'missing board test results'
-        assert all(r['status'] != 'fail' for r in results), 'board test failed'
-        if require_sd:
-            assert any(r['test'] == 'sdcard_rw' and r['status'] == 'pass' for r in results), 'SD card test did not pass'
-    finally:
-        try:
-            if created:
-                transport.serial.write(transport.frame('repl.signal', 'data', None, b'\x03'))
-                time.sleep(0.3)
-                transport.send_repl('import os; os.remove(' + repr(path) + '); print("WT_CLEANED")\r\n')
-                cleaned = ''
-                deadline = time.monotonic() + 5
-                while '\nWT_CLEANED\r\n' not in cleaned:
-                    frame = read_until_frame(transport, lambda f: f.metadata.get('channel') == 'repl.stdout',
-                                             timeout=max(0.1, deadline - time.monotonic()))
-                    cleaned += frame.payload.decode(errors='replace')
-        finally:
-            transport.close()
+    cli = shutil.which('esp-vision-device')
+    if cli is None:
+        raise SystemExit('Install @esp-vision/device-cli and add esp-vision-device to PATH')
+    with tempfile.TemporaryDirectory() as directory:
+        script = Path(directory) / 'wt9932p4c61_smoke.py'
+        script.write_text(f'REQUIRE_SD = {require_sd!r}\n' + SOURCE, encoding='utf-8')
+        subprocess.run([cli, 'python', '--port', port, '--file', str(script),
+                        '--timeout', '120000'], check=True)
 
 
 if __name__ == '__main__':

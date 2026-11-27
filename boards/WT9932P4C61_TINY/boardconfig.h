@@ -73,4 +73,13 @@
 #define ESP_VISION_BUTTON_PIN                      (35)
 #define ESP_VISION_RGB_LED_PIN                     (51)
 
+/* FUSB carries boot output until an EV-MUX session acquires a transport. */
+#define ESP_VISION_TRANSPORT_DEFAULT_SINK          "usj"
+#define ESP_VISION_TRANSPORT_FALLBACK_SINK         "usj"
+#define ESP_VISION_ENABLE_BACKGROUND_NETWORK       (1)
+#define ESP_VISION_WIFI_DEFAULT_SSID               ""
+#define ESP_VISION_WIFI_DEFAULT_PASSWORD           ""
+#define ESP_VISION_ENABLE_TCP_TRANSPORT            (1)
+#define ESP_VISION_TCP_PORT                        (3232)
+
 #endif /* ESP_VISION_BOARD_CONFIG_H */

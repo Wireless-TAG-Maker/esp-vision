@@ -1,6 +1,6 @@
 # WT9932P4C61-TINY
 
-Build this Wireless-Tag board with `idf.py --board WT9932P4C61_TINY build`. The firmware runs on the ESP32-P4 (revision 3.1 or later), using 16 MiB Flash and external PSRAM at 200 MHz. ESP-IDF 6.0 is the bring-up toolchain.
+Build this Wireless-Tag board with ESP-IDF 6.0.1. In the activated ESP-IDF environment, run `python -m pip install idf-component-manager==3.1.2` and then `idf.py --board WT9932P4C61_TINY build`. This matches CI and avoids a 3.0.2 resolver error that requests USB Kconfig options from unselected ESP-Hosted versions. The firmware runs on the ESP32-P4 (revision 3.1 or later), using 16 MiB Flash and external PSRAM at 200 MHz.
 
 Connect **FUSB** to flash or monitor the P4 USB-Serial/JTAG port. **HUSB** exposes the ESP-VISION USB-OTG CDC and Flash/SD MSC interfaces. Use the port reported by the host with `idf.py --board WT9932P4C61_TINY -p PORT flash monitor`.
 
@@ -31,9 +31,11 @@ Full ESP-Hosted transport teardown/reinitialization remains unsupported in this 
 
 ## Hardware checks
 
-Run `python tools/test_wt9932p4c61_tiny.py --port PORT` with pyserial installed. The script checks the board identity and PSRAM heap, 30 camera frames across RGB565/grayscale and QQVGA/QVGA/VGA, three display initialization cycles while the camera remains active, 32 KiB Flash/SD file round trips, SD rereads after 250/1000/3000 ms idle, Wi-Fi scanning, and button/RGB GPIO access. It removes its probe files and reports a missing SD mount as skipped. Add `--require-sd` when testing with an installed card to make a missing mount fail the run. Display API success does not verify visible colors or touch; GPIO reads/writes do not confirm a physical button press or LED color.
+Run `python tools/test_wt9932p4c61_tiny.py --port PORT` with the EV-MUX v4 [Device CLI](../../../host/device-cli/README.md) on your PATH. The CLI streams each check result and reports a failure if any required check fails. The script checks the board identity and PSRAM heap, 30 camera frames across RGB565/grayscale and QQVGA/QVGA/VGA, three display initialization cycles while the camera remains active, 32 KiB Flash/SD file round trips, SD rereads after 250/1000/3000 ms idle, Wi-Fi scanning, and button/RGB GPIO access. It removes its probe files and reports a missing SD mount as skipped. Add `--require-sd` when testing with an installed card to make a missing mount fail the run. Display API success does not verify visible colors or touch; GPIO reads/writes do not confirm a physical button press or LED color.
 
-Run `python tools/test_control_transport.py --port PORT --output capture.jpg` to exercise EV-MUX RPC, script upload/execution, and JPEG capture. Both tests interrupt the running Python script; reset the board afterward to resume the default preview.
+From the repository root, run `npm --prefix host/device-core run test:hardware -- --serial PORT --role usj --expect-board WT9932P4C61_TINY --write --checks camera --output capture.jpg` to exercise the EV-MUX v4 session, Python execution, file transfer and JPEG capture on FUSB. Use `--role usb` on HUSB. Both tests interrupt the running Python script; reset the board afterward to resume the default preview.
+
+The dated results below were collected with EV-MUX v3 firmware.
 
 ### Bring-up results (2026-09-07)
 
