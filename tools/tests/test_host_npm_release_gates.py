@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Espressif Systems (Shanghai) CO LTD
 # SPDX-License-Identifier: Apache-2.0
-"""Check the independent SDK and firmware-tag npm release gates."""
+"""Check independent protected-master npm release gates."""
 from pathlib import Path
 import re
 import unittest
@@ -22,22 +22,22 @@ class HostNpmReleaseGateTests(unittest.TestCase):
                 self.assertIn('$CI_COMMIT_REF_PROTECTED == "true"', block)
                 self.assertIn('- when: never', block)
 
-    def test_plugin_and_knowledge_are_release_tag_jobs(self):
+    def test_plugin_and_knowledge_are_independent_master_jobs(self):
         import yaml
         for filename, job in [('plugin.yml', 'publish_plugin_npm'),
                               ('mcp-runtime.yml', 'publish_knowledge_mcp_npm')]:
             with self.subTest(job=job):
                 config = yaml.safe_load((ROOT / '.gitlab/ci' / filename).read_text())
                 block = config[job]
-                self.assertEqual(block['extends'], '.rules:release')
+                self.assertEqual(block['extends'], '.rules:plugin:publish' if filename == 'plugin.yml' else '.rules:knowledge:publish')
                 self.assertEqual(block['stage'], 'post_deploy')
                 self.assertNotEqual(block.get('when'), 'manual')
-                self.assertIn('qualify_firmware_release', {x['job'] for x in block['needs']})
+                self.assertNotIn('qualify_firmware_release', {x['job'] for x in block['needs']})
         cli = yaml.safe_load((ROOT / '.gitlab/ci/host-tools.yml').read_text())
         package = cli['package_device_cli_npm']
         self.assertTrue(any('host/device-cli ci ' in line for line in package['script']))
         core_need = next(x for x in package['needs'] if x['job'] == 'publish_device_core_npm')
-        self.assertTrue(core_need['optional'])
+        self.assertFalse(core_need.get('optional', False))
         plugin = yaml.safe_load((ROOT / '.gitlab/ci/plugin.yml').read_text())
         self.assertIn('package_plugin_npm', {x['job'] for x in plugin['publish_plugin_npm']['needs']})
         self.assertTrue(any('package_plugin_release.mjs' in line for line in plugin['package_plugin_npm']['script']))
@@ -54,6 +54,18 @@ class HostNpmReleaseGateTests(unittest.TestCase):
         self.assertIn('host/device-cli/package-lock.json', package['artifacts']['paths'])
         need = next(x for x in cli['publish_device_cli_npm']['needs'] if x['job'] == 'package_device_cli_npm')
         self.assertTrue(need['artifacts'])
+
+    def test_every_cli_release_trigger_includes_required_core_publication_and_checks(self):
+        import yaml
+        core = yaml.safe_load((ROOT / '.gitlab/ci/device-core.yml').read_text())
+        cli = yaml.safe_load((ROOT / '.gitlab/ci/host-tools.yml').read_text())
+        publish_rule = core['publish_device_core_npm']['rules'][0]
+        core_paths = set(publish_rule['changes'])
+        for job in ('package_device_cli_npm', 'publish_device_cli_npm'):
+            rule = cli[job]['rules'][0]
+            self.assertEqual(rule['if'], publish_rule['if'])
+            self.assertLessEqual(set(rule['changes']), core_paths)
+        self.assertLessEqual(core_paths, set(core['.device_core_changes']))
 
     def test_candidate_plugin_checks_do_not_require_unpublished_registry_versions(self):
         import yaml
