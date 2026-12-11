@@ -7,63 +7,94 @@ All notable changes to ESP-VISION are recorded here. The format follows [Keep a 
 ### Added
 
 - Add the `WT9932S31_TINY` ESP-IDF 6.1 board profile with a GC2145 DVP camera, USB preview, native USB CDC/MSC, and four-bit SDMMC storage using the S31 fixed 1.8 V I/O LDO.
-
-- Add a bilingual AI development guide at `how-to/esp-vision-plugin` with goal-focused prompts, assistant setup and marketplace installation, first-use firmware download and flashing, Python vision applications, Wi-Fi development, USB camera output and conversational iteration. Include a bilingual first-time Wi-Fi setup walkthrough covering website, AI-assisted and CLI provisioning over USB, connection verification, LAN access and troubleshooting.
-
-- Add SC101IOT DVP camera support on ESP32_S31_MOSAICO alongside OV3640.
-
-- Add ESP32_P4X_VISION hardware CI.
-
-- Add ESP32_S31_KORVO camera and display hardware CI.
+- Prepare the ESP-VISION Codex listing with approved public links and describe how to turn an idea into a lightweight vision application on ESP32.
+- Release Knowledge MCP 0.3.0 with the archived firmware 2026.11.14 snapshot and advance the explicit latest firmware pointer. Preserve all three historical snapshots and exact-version queries for the already published Plugin 0.2.0.
+- Add opt-in board-specific UVC mode tables and an optional VM callback for negotiated host modes.
+- Add UVC examples for direct camera streaming, a fixed color chart, and app-controlled camera sizing after USB mode negotiation.
 
 ### Changed
 
 - Run WT9932S31-TINY acceptance through Device Core and use the Device CLI for board-specific PSRAM, SDMMC, Wi-Fi and GPIO checks.
-
-- Unify Device Core 0.8, CLI 0.2 and plugin 0.2 on npm serial bindings and the shared browser/Node esptool-js backend. Remove user-side Python/pyserial/esptool requirements; include native prebuilds and Linux USJ control-line compatibility in portable bundles. Replace the removed Python adapter tests with the shared Node/browser ROM coverage. Qualify unpublished source candidates in MR checks, then resolve the published Core archive integrity and carry the verified CLI lock through release jobs. Install and preflight the native serial backend in hardware CI before flashing.
-
-- Consolidate third-party license and source details in the bilingual license inventory instead of repeating them at the end of the README files.
-
-- Update the WorkBuddy Expert package introduction with bilingual project, hardware, adaptation and usage information.
-
-- Give the QoderWork plugin the distinct package name `esp-vision-plugin` to avoid the occupied `esp-vision` name, and replace its public-facing README with project, hardware, adaptation and usage information.
-
-- Update the ESP-IDF 5.5, 6.0 and 6.1 component manifests to esp_video 2.5.0 and esp_h264 1.4.*.
-- Prepare Device Core 0.7.1 as an independent npm patch release for faster complete installation and ROM-to-runtime firmware detection; retain the existing firmware and plugin release lifecycle.
-
-- Speed up complete firmware installation by trusting checked, partition-bounded FFAT erase commands without erased-range reads, and reuse official esptool whole-write MD5 verification receipts in Node/browser adapters instead of transferring firmware back to the host. Keep SHA-256 qualification before writing and full readback for custom adapters without receipts.
+- Use the `i2c_master` driver for `machine.I2C` on ESP-IDF 6.0 and later to remove the legacy I2C driver deprecation warning. Report a busy port as `OSError` instead of aborting.
+- Use one lazily allocated UVC application frame buffer and generate the fallback logo at runtime. Keep published UVC APIs and accept application JPEG dimensions independently of the negotiated mode.
 
 ### Fixed
 
 - Allow ESP32-S31 to use native USB CDC and USB-Serial/JTAG together through its independent PHYs. Reject duplicate SDMMC slot 0 ownership on WT9932S31-TINY before a second driver can disrupt mounted storage.
+- Advertise accurate Knowledge MCP tool behavior hints, including the conditional write to internal aggregate statistics, in Knowledge MCP 0.3.1.
+- Generate the UVC idle logo as a color MJPEG frame so hosts can start decoding color before the first camera frame.
+- Backport TinyUSB #4234 to serialize DWC2 transmit FIFO writes and flushes across cores and keep CDC responsive during UVC streaming.
+- Select the P4 software JPEG fallback when the default internal DMA heap cannot hold the hardware encoder's first descriptor.
+- Keep P4 color JPEG sampling consistent across hardware and software encoding. Allow an explicitly bound preview to replace its single UVC frame after the in-flight transfer drains and EV-MUX has its own copy.
+- Keep large EV-MUX bootstrap replies off the common receive stack so active UVC control and VM soft-reset requests retain stack headroom.
+- Clear UVC application frames when streaming closes and keep in-flight storage alive until TinyUSB confirms completion or cancellation.
+- Keep host regression fixtures aligned with the UVC publication epoch and EV-MUX bootstrap changes.
+- Verify that P4 software fallback produces 4:2:2 color JPEGs and grayscale JPEGs.
+- Use the host's temporary directory for the native UVC logo test, align the English and Chinese UVC examples, and correct the English UVC page heading for strict documentation builds.
 
+## [2026.11.14]
+
+This firmware release adds Mosaico Iris distribution with retained Vibe Mode, shared Wi-Fi configuration and native installation confirmation; fixes Mosaico framebuffer colors and USB preview reconnects; adds Mosaico SC101IOT camera support, unifies the npm serial and flashing backends, improves device discovery and image I/O cleanup, expands real-target acceptance, and supports repository-root `idf.py app` / `app-flash` on all supported boards with retained Vibe Mode for Iris builds. It also decouples Plugin and Knowledge npm publication from firmware tags and retains versioned Knowledge snapshots. The independently published host packages are Device Core 0.8.1, Device CLI 0.2.1 bundling Core 0.8.1, Plugin 0.2.0 bundling CLI 0.2.1/Core 0.8.1, and Knowledge MCP 0.2.0 without Core/CLI pins. The initial Knowledge catalog covers firmware 2026.10.21, 2026.10.23 and 2026.11.06; support for 2026.11.14 requires a separate snapshot import and Knowledge release after the firmware tag qualifies and its binaries are published.
+
+### Added
+
+- Support repository-root `idf.py app` and `app-flash` for all supported board/IDF combinations, including ordinary firmware. Write only the application at the configured partition offset. Iris builds additionally route `flash` to the application-only IDF target, including cached builds, to retain Vibe Mode, partition/OTA metadata and data; ordinary builds keep full-flash behavior. Document the general commands, complete Iris 16 MiB map and reusable ROM flashing procedure, with entry points in the agent guide.
+
+- Add owner-scoped, read-only EV-MUX `firmware.status` evidence for Mosaico Iris packages: exact BIN and ELF hashes, partition-table hash, confirmed OTA state, hardware-boot token, reset cause and retained installer receipt. Preserve manual Vibe Mode entry.
+
+- Publish deterministic `.irisfw` application packages for the opt-in `ESP32_S31_MOSAICO` build on firmware tags, with independent archive/image/layout validation, build provenance and checksums in the GitLab Generic Package Registry. Preserve standard ESP-IDF project/version descriptors in the Iris build; retain EV-MUX and existing BIN releases. Registry publication requires firmware qualification and verifies downloaded bytes before publishing the release index.
+
+- Enforce UTF-8 manifests and unambiguous ZIP member names; add Iris package boundary regressions for overlapping writes, application-partition overflow, invalid erased padding and excluded application identities, including packages with recomputed valid component hashes.
+
+- Use Vibe Mode's `sysmeta/shared` Wi-Fi credentials directly in Iris builds, with read-only loading of the former `sysmeta/wifi` keys when no shared pair exists. Persist ESP-VISION configuration changes to the shared keys, retain enable/revision intent, and reject incomplete or invalid records without erasing system metadata or falling back to ESP-VISION factory credentials.
+
+- Retain integrity-pinned Knowledge snapshots for firmware 2026.10.21, 2026.10.23 and 2026.11.06; serve exact firmware/revision queries over HTTP and stdio with concurrent request isolation and no automatic version substitution. Archive new firmware knowledge after firmware qualification and publication.
+- Add SC101IOT DVP camera support on ESP32_S31_MOSAICO alongside OV3640.
+- Add hardware CI for ESP32_P4X_VISION and ESP32_S31_KORVO, with camera checks on both boards and display checks on Korvo.
+- Extend Function EV, P4 Vision and S31 Korvo target acceptance with passive discovery, Unicode communication, repeated reconnect, standard Python module known-answer tests and ulab calculations. Independently verify flashed images and publish per-check JUnit reports.
+- Add bilingual AI-assisted development and first-time Wi-Fi setup guides covering assistant installation, firmware flashing, Python vision applications, USB camera output, provisioning, LAN access and troubleshooting.
+
+### Changed
+
+- Restrict Iris firmware to the `ESP_VISION_ENABLE_IRISFW` compile option on ESP32_S31_MOSAICO. Keep its Vibe Mode ABI 2 system prefix and application NVS, place the 7 MiB application at `0x210000`, and assign the entire remaining 6.9375 MiB to FAT at `0x910000`, without a separate `ui_apps` partition. Confirm pending boot after MicroPython/EV-MUX readiness. Use a separate CI artifact directory so ordinary factory-layout BIN releases are unchanged; provision CMake in host CI to exercise the unsupported-board rejection.
+
+- Prepare Knowledge MCP 0.2.0 independently of Core/CLI and Plugin 0.2.0 with bundled CLI 0.2.1/Core 0.8.1. Provide required firmware-version arguments, versioned resources and independent runtime/catalog provenance. Decouple Knowledge and Plugin npm publication from firmware tags, preserve Core → CLI → Plugin publication ordering and reject removal or rewriting of historical snapshots.
+- Match Plugin knowledge queries to the inspected device firmware, refreshing after device changes and retaining the exact-version helper in every export. Ask for a firmware target for offline questions. When the target is missing or unavailable, offer an official firmware update; only after the user explicitly declines, use the latest available official Knowledge snapshot with pinned versions and a compatibility notice.
+- Clarify independent host-package release preparation: CLI 0.2.1 and Plugin 0.2.0 select Core 0.8.1; firmware qualification does not establish npm publication or online Knowledge availability.
+- Bundle Core 0.8.1 in CLI 0.2.1 and select CLI 0.2.1/Core 0.8.1 in Plugin 0.2.0. Require Core publication before resolving its npm integrity, building the CLI and publishing the verified CLI archive.
+- Move Device Core 0.8, CLI 0.2 and Plugin 0.2 to npm serial bindings and the shared Node/browser esptool-js backend. Remove end-user Python, pyserial and esptool requirements; include native prebuilds and Linux USB-Serial-JTAG control-line support in portable bundles. Hardware CI still uses esptool for flashing and preflights the SDK serial backend before device checks.
+- Accelerate complete firmware installation using bounded FFAT erase commands and verified whole-write MD5 receipts. Retain SHA-256 image qualification and full readback for custom adapters without verification receipts.
+- Update ESP-IDF 5.5, 6.0 and 6.1 component manifests to esp_video 2.5.0 and esp_h264 1.4.*.
+- Refresh WorkBuddy Expert and QoderWork introductions with bilingual project, hardware and usage information; rename the QoderWork package to `esp-vision-plugin` to avoid an occupied name.
+- Consolidate third-party licensing details in the bilingual license inventory, and use configurable workspace paths in maintained documentation. Enforce the shared-repository content boundary through agent guidance and pre-commit, GitLab and GitHub checks.
+
+### Fixed
+
+- Correct the installation-evidence heading underline so strict English HTML and PDF documentation builds pass.
+
+- Preserve a partially transmitted, unowned USB fallback frame across host-reader pauses so restarting camera preview cannot strand a truncated startup log and fail the next EV-MUX connection. Keep queue bounds, link-generation cleanup and owned-frame deadlines; retain the original startup-framing error through Device Core transport cleanup.
+
+- Confirm native Iris installations with a bounded USB console acceptance subset only when `ESP_VISION_ENABLE_IRISFW` is enabled: identity, HEALTHY, status and retained installation inventory. Share EV-MUX ownership and its whole-frame TX scheduler without enabling EV-MUX REPL/preview for the installer; ordinary firmware remains unchanged.
+
+- Restore Mosaico's native RGB565 framebuffer byte order after LCD DMA completes so screen captures retain correct colors; reject captures after failed frame submissions. Cover frame validity in both board-specific and shared DMA lifetime regressions.
+
+- Match Vibe Mode's password byte rules when loading shared Wi-Fi settings, including existing non-ASCII passphrases and 64-digit hexadecimal PSKs, without changing the EV-MUX provisioning API's validation.
+
+- Gate Plugin npm publication on successful concurrent Knowledge deployment and a live exact-version API contract check. Select user-approved alternate Knowledge through the catalog's explicit latest official firmware, preserving date, non-zero-padded and semantic TAG identities instead of sorting their strings; reject the literal `latest` alias consistently in the producer, runtime and Plugin.
+- Keep fixture bootstrap progress separate from completed JUnit cases, and report blocked or unknown target-check outcomes as failures.
 - Allow explicitly opted-in hardware CI for a single matching board/IDF build with `ESP_VISION_TEST_HARDWARE=1`; keep ordinary targeted builds and SDK-only runs from flashing devices, and install Python for executable fixture fault injection in Device Core CI.
-
 - Diagnose shared hardware-check fixture bootstrap failures by phase, chunk offset, duration and last acknowledged operation; report dependent checks as blocked while failing the job. Transfer Python source idempotently with session/content acknowledgements, verify its SHA-256 and installation, and bound timeout recovery without replaying a partially installed fixture.
-
-- Restore LAN auto-discovery in the packaged CLI and plugin by providing Node's CommonJS loader in the ESM bundle; retain discovery failure diagnostics and check real mDNS initialization from the installed CLI tarball.
-
 - Close image files and unregister their owned buffers before exception cleanup releases native memory, including mismatched extensions and failed reads/writes; release conversion allocations when codecs, drawing, or destination allocation fail.
 - Reject PNG image files at load when the decoder is disabled, and avoid truncating existing files when PNG encoding is unavailable; clarify the firmware's PNG limitation.
-
-- Use a Mermaid extension version compatible with the Python version in the documentation CI image.
-
-- Isolate the GitHub PR sync metadata test from action-only dependencies so host CI can run it without installing GitLab or GitPython packages.
-
-- Enforce the shared-repository content boundary with agent guidance, ignore rules and index checks in pre-commit, GitLab CI and GitHub CI; replace developer-specific paths and shell setup in maintained documentation with configurable workspace instructions.
-
-- Keep Mosaico SC101IOT framing consistent across QQVGA, QVGA and VGA with hardware scaling, a wider field of view and no black borders.
-
-- Fix ESP32_P4X_VISION hardware CI to match the board's supported capabilities.
-
-- Drive the partial ROM-packet deadline regression with a controlled clock so CI scheduling delays cannot consume its successful receive budget.
-
-- Classify an occupied EV-MUX session as busy during firmware identification; USB descriptors, ROM responses and timeouts do not establish the presence or absence of ESP-VISION firmware.
-- Keep passive ROM enumeration non-opening; active firmware detection verifies the selected ROM MAC/security, attempts normal SPI boot once, then rebinds only its matching physical USB endpoint before the ESP-VISION handshake. Preserve unknown startup outcomes and require download re-entry when no runtime returns.
+- Restore packaged CLI/plugin LAN discovery by providing the CommonJS loader required by the ESM bundle; preserve discovery diagnostics and check mDNS initialization from the installed CLI archive.
+- Preserve Mosaico SC101IOT framing across QQVGA, QVGA and VGA using hardware scaling, a wider field of view and no black borders.
+- Match P4 Vision target checks to its supported capabilities.
+- Keep passive ROM enumeration non-opening. During active firmware detection, verify the selected ROM MAC/security, attempt normal boot once and reconnect only to its matching physical endpoint. Report occupied EV-MUX sessions as busy and preserve unknown outcomes without retrying download entry.
+- Make ROM packet-deadline tests independent of CI scheduling delays, isolate PR-sync metadata tests from action-only dependencies, and use a Mermaid extension compatible with the documentation CI Python version.
 
 ### Removed
 
-- Remove the internal native-UVC proposal and experiment record from `specs/`; supported UVC behavior remains documented in the bilingual API reference.
+- Remove the internal native-UVC proposal and experiment record from `specs/`; supported behavior remains in the bilingual API reference.
 
 ## [2026.11.06]
 

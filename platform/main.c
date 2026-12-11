@@ -84,8 +84,13 @@
 #include "preview.h"
 #include "lcd_touch.h"
 #include "uvc.h"
+#include "py_uvc.h"
 #include "storage.h"
 #include "usb_auto_download.h"
+
+#if defined(ESP_VISION_ENABLE_IRISFW) && ESP_VISION_ENABLE_IRISFW
+#include "irisfw_boot.h"
+#endif
 
 #if MICROPY_BLUETOOTH_NIMBLE
 #include "extmod/modbluetooth.h"
@@ -245,6 +250,12 @@ soft_reset:
 
     if (ev_mux_init_err == ESP_OK) {
         ev_control_transport_vm_ready();
+        #if defined(ESP_VISION_ENABLE_IRISFW) && ESP_VISION_ENABLE_IRISFW
+        err = esp_vision_irisfw_confirm_boot();
+        if (err != ESP_OK) {
+            ESP_LOGE("esp_init", "retained application boot confirmation failed: %s", esp_err_to_name(err));
+        }
+        #endif
     }
 
     pyexec_frozen_module("_boot.py", false);
@@ -283,6 +294,7 @@ soft_reset_exit:
     ev_stdio_vm_reset_begin();
     esp_vision_lcd_touch_deinit();
     esp_vision_display_deinit();
+    py_uvc_soft_reset();
     esp_vision_uvc_reset();
     esp_vision_preview_deinit();
     esp_vision_camera_release_snapshot_buffer();
